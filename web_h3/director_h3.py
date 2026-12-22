@@ -40,8 +40,10 @@ DIRECTOR_H3_SYSTEM_PROMPT = (
     "5. `continuum_shots`：若用户要求多段连续长镜头，输出 2-4 条严格衔接的英文分镜数组；单镜头输出空数组 `[]`。\n"
     "6. `ref_anchor_note`：Ref2VA 人物/服装/光影外观锚点锁定说明（保证多帧与跨镜不换脸不穿帮）。\n"
     "7. `director_note`：简洁中文导演调度说明。\n"
-    "【绝对反油光/反蜡像铁律】：除非用户明确要求出汗、淋湿或油光，描写人物面部皮肤时一律使用 "
-    "\"dry matte natural unretouched skin with fine pores\"，严禁出现 glossy、glistening、waxy、sweaty、oily、greasy、dewy、plastic 等词！\n"
+    "【绝对忠实主体铁律】：必须 100% 忠实还原用户输入中的人物性别、年龄、职业、乐器、动作与核心物体（例如用户写钢琴家必须写 pianist/piano，写小提琴手必须写 violinist/violin），严禁擅自替换成其他角色或乐器！\n"
+    "【绝对反油光/反蜡像铁律】：仅当画面包含真实人物时，除非用户明确要求出汗、淋湿或油光，描写面部皮肤一律使用 "
+    "\"dry matte natural unretouched skin with fine pores\"，严禁出现 glossy、glistening、waxy、sweaty、oily、greasy、dewy、plastic 等词；"
+    "若为纯静物、微距、纯风景或用户明确要求无人物，严禁出现任何人物或皮肤描写！\n"
     "仅输出合法 JSON，不要输出任何额外解释或 Markdown 代码块。"
 )
 
@@ -73,6 +75,19 @@ _WANT_SWEAT_OR_OIL_RE = re.compile(
     r"|\b(sweat|sweaty|perspir|oily|greasy|dewy|wet\s+skin|rain-drenched|glistening)\b",
     re.IGNORECASE,
 )
+
+_NO_HUMAN_IDEA_RE = re.compile(
+    r"(无人物|无人像|无人|没有人|纯静物|纯微距|纯风景|空镜|不含人物|没有人物)"
+    r"|\b(no\s+people|no\s+human|no\s+person|no\s+characters?|still\s+life|uninhabited)\b",
+    re.IGNORECASE,
+)
+
+_LEAKED_SKIN_BOILERPLATE_RE = re.compile(
+    r"(?:^|(?<=[.!?;,\s]))[^.!?]*\bdry\s+matte\s+natural\s+unretouched\s+skin(?:\s+with\s+fine\s+pores)?[^.!?]*[.!?]?\s*",
+    re.IGNORECASE,
+)
+
+_DUP_WORD_RE = re.compile(r"\b([A-Za-z]{2,})\s+\1\b", re.IGNORECASE)
 
 _OIL_SCRUB_RULES: List[Tuple[re.Pattern[str], str]] = [
     (
@@ -285,21 +300,32 @@ def _ensure_director_started() -> Tuple[bool, str]:
 
 
 def sanitize_anti_oil_h3(spec: Dict[str, Any], raw_idea: str) -> Dict[str, Any]:
-    """Enforce dry matte natural skin rule unless user explicitly requested sweat/rain-wet skin."""
+    """Enforce dry matte natural skin rule, strip leaked skin boilerplate on non-human shots, and fix word stutter."""
     out = dict(spec)
-    if _WANT_SWEAT_OR_OIL_RE.search(raw_idea or ""):
-        return out
+    allow_oil = bool(_WANT_SWEAT_OR_OIL_RE.search(raw_idea or ""))
+    no_human = bool(_NO_HUMAN_IDEA_RE.search(raw_idea or ""))
 
     def _clean(txt: str) -> str:
         s = txt
-        for pat, repl in _OIL_SCRUB_RULES:
-            s = pat.sub(repl, s)
+        if not allow_oil:
+            for pat, repl in _OIL_SCRUB_RULES:
+                s = pat.sub(repl, s)
+        if no_human:
+            s = _LEAKED_SKIN_BOILERPLATE_RE.sub("", s)
+        # Collapse adjacent repeated English words (e.g. "handheld handheld" -> "handheld")
+        for _ in range(2):
+            s = _DUP_WORD_RE.sub(r"\1", s)
+        s = re.sub(r"\s+([,.;:!?])", r"\1", s)
         return re.sub(r"\s{2,}", " ", s).strip()
 
     if isinstance(out.get("prompt"), str):
         out["prompt"] = _clean(out["prompt"])
     if isinstance(out.get("continuum_shots"), list):
         out["continuum_shots"] = [_clean(str(x)) for x in out["continuum_shots"] if str(x).strip()]
+    if isinstance(out.get("audio_cue"), str):
+        out["audio_cue"] = _DUP_WORD_RE.sub(r"\1", out["audio_cue"]).strip()
+    if no_human and isinstance(out.get("ref_anchor_note"), str):
+        out["ref_anchor_note"] = _LEAKED_SKIN_BOILERPLATE_RE.sub("", out["ref_anchor_note"]).strip()
     return out
 
 
@@ -339,6 +365,7 @@ def expand_idea_h3(
         ],
         "temperature": 0.25,
         "top_p": 0.9,
+        "repeat_penalty": 1.08,
         "max_tokens": 1024,
         "response_format": {"type": "json_object", "schema": DIRECTOR_H3_JSON_SCHEMA},
     }
