@@ -1,0 +1,36 @@
+{
+  "version": "1.0.0",
+  "default_preset": "flagship_768p_2pass_fast",
+  "available_presets": [
+    "flagship_768p_2pass_fast",
+    "flagship_768p_native"
+  ],
+  "default_resolution": [1344, 768],
+  "default_fps": 24,
+  "audio_sample_rate": 32000,
+  "audio_channels": 2,
+  "vram_profiles": ["auto", "8gb", "12gb", "16gb", "24gb"],
+  "anti_wax_core": {
+    "dit_protected_blocks_w8a16": [0, 1, 25, 48, 49],
+    "video_vae_layers": 36,
+    "video_vae_attention": "cudnn_sdpa_lossless",
+    "video_vae_tile_size": 256,
+    "video_vae_tile_overlap": 64,
+    "video_vae_tile_batch": 6,
+    "delta_block_skip_ratio": 0.185
+  },
+  "ports": {
+    "studio_web": 8197,
+    "director_llm": 8087
+  },
+  "model_paths": {
+    "dit_checkpoint": "models/minimax_h3_doperef_flagship_w4a8_b01254849w8.safetensors",
+    "video_vae_int8": "models/h3_vae/minimax_h3_video_vae_int8_convrot.safetensors",
+    "video_vae_fp16": "models/h3_vae/minimax_h3_video_vae_fp16.safetensors",
+    "audio_vae_fp32": "models/h3_vae/minimax_h3_audio_vae_fp32.safetensors",
+    "latent_upscaler_2d": "models/latent_upscaler/minimax_h3_latent_upscaler_2d_conv_v1_bf16.safetensors",
+    "stage1_qwen3_vl": "models/qwen3_vl_8b_fp8",
+    "stage1_clipproj_mlp": "models/clipproj/mmh3-8b-ClipProj-v3.1-mlp.safetensors",
+    "director_gguf_optional": "models/director/Cinema-Director-v8-H3-Q4_K_M.gguf"
+  }
+}

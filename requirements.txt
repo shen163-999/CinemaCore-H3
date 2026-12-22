@@ -1,0 +1,32 @@
+# CinemaCore H3 Unified — Core Python Dependencies (Python 3.10–3.12)
+# Install PyTorch matching your CUDA driver first (e.g., CUDA 12.8 / 13.0 for RTX 30/40/50):
+#   pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
+
+transformers>=4.51.0,<5.0.0
+accelerate>=1.5.0
+safetensors>=0.4.5
+huggingface_hub>=0.30.0,<1.0.0
+sentencepiece>=0.2.0
+einops>=0.8.0
+numpy>=1.26.0
+pillow>=10.0.0
+scipy>=1.13.0
+soundfile>=0.12.1
+psutil>=6.0.0
+nvidia-ml-py>=12.560.0
+imageio-ffmpeg>=0.5.1
+comfy-kitchen>=0.2.35
+
+# ==============================================================================
+# Optional GPU Acceleration Packages (NOT required — engine auto-falls back
+# cleanly to lossless PyTorch native cuDNN SDPA on RTX 30/40/50 if absent):
+#
+# 1. SageAttention 2.x (optional dense attention speedup on RTX 30/40/50):
+#      pip install sageattention
+#
+# 2. Spark-H3 v0.2.1 (OPTIONAL RTX 50 / Blackwell SM120 + Python 3.12 ONLY):
+#      Do NOT install on RTX 30/40 (SM86/SM89); CinemaCore H3 automatically
+#      detects compute capability < (12, 0) and falls back silently to lossless
+#      native cuDNN SDPA. For RTX 50 series, see:
+#      https://github.com/zechengtang/Spark-H3
+# ==============================================================================

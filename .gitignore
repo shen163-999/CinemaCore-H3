@@ -1,0 +1,39 @@
+# Virtual environments & Python caches
+.venv/
+venv/
+env-*/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Runtime binaries, vendored upstream packages, and model weights
+models/
+vendor/
+upstream/
+ffmpeg_bins/
+llama.cpp/
+outputs/
+tmp/
+_snapshots/
+cache/
+
+# Large binary weights & media files (never commit weights)
+*.safetensors
+*.gguf
+*.ckpt
+*.pth
+*.pt
+*.bin
+*.mp4
+*.mkv
+*.mov
+*.wav
+*.flac
+*.log
+
+# OS / IDE artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
