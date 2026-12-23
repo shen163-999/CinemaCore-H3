@@ -115,6 +115,8 @@ def run_single_shot(
     ckpt_override: str = "",
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
+    # Fail-fast preflight: ensure ffmpeg exists BEFORE running 6-10 min of Stage 1 + Stage 2!
+    _find_ffmpeg()
     out_dir.mkdir(parents=True, exist_ok=True)
     py = str(PYTHON_EXE if PYTHON_EXE.is_file() else Path(sys.executable))
     eff_prof_s1 = "8gb" if vram_profile == "8gb" else "12gb"
@@ -352,6 +354,8 @@ def run_multishot_sequence(
 ) -> Dict[str, Any]:
     """Generate N consecutive shots chained via FL2VA tail-frame + Ref2VA identity/voiceprint + 40ms stereo crossfade."""
     t0 = time.perf_counter()
+    # Fail-fast preflight: ensure ffmpeg exists BEFORE running 6-10 min of Stage 1 + Stage 2!
+    _find_ffmpeg()
     out_dir.mkdir(parents=True, exist_ok=True)
     shot_results: List[Dict[str, Any]] = []
     shot_mp4s: List[Path] = []

@@ -746,7 +746,10 @@ async function runDirectorExpand() {
     if (!d.ok) { alert(d.error || "扩写失败"); return; }
     const sp = d.spec;
     document.getElementById("enPrompt").value = sp.prompt || idea;
-    document.getElementById("dirWhisper").textContent = `${sp.director_note || "已生成"} · ${sp.audio_cue || ""}`;
+    const presetHint = (sp.preset && sp.preset !== state.preset)
+      ? ` · 建议档位: ${sp.preset === "flagship_768p_native" ? "F3 原生" : "F2 快档"}（保持当前选择）`
+      : "";
+    document.getElementById("dirWhisper").textContent = `${sp.director_note || "已生成"} · ${sp.audio_cue || ""}${presetHint}`;
     document.getElementById("enStrip").classList.add("show");
     if (Array.isArray(sp.continuum_shots) && sp.continuum_shots.length >= 2) {
       const cBtn = document.querySelector('#contSeg button[data-val="1"]');
@@ -754,10 +757,7 @@ async function runDirectorExpand() {
       document.getElementById("continuumChunks").value = sp.continuum_shots.length;
       document.getElementById("continuumShotsInput").value = sp.continuum_shots.join("\n");
     }
-    if (sp.preset) {
-      const pBtn = document.querySelector(`#presetSeg button[data-val="${sp.preset}"]`);
-      if (pBtn) pickSeg("presetSeg", "preset", pBtn);
-    }
+    // Always respect the user's manually chosen render preset (never silently switch F2 Fast -> F3 Native).
   } finally {
     btn.textContent = "AI 扩写";
     btn.disabled = !state.director_available;

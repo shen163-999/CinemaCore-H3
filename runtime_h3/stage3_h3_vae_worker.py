@@ -63,9 +63,13 @@ def _find_ffmpeg() -> str:
     env_ff = os.environ.get("CINEMACORE_FFMPEG", "").strip()
     if env_ff and Path(env_ff).is_file():
         return env_ff
-    local_ff = H3_ROOT / "ffmpeg_bins" / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")
-    if local_ff.is_file():
-        return str(local_ff)
+    exe_name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+    for cand in (
+        H3_ROOT / "ffmpeg_bins" / exe_name,
+        H3_ROOT / "bin" / exe_name,
+    ):
+        if cand.is_file():
+            return str(cand)
     found = shutil.which("ffmpeg")
     if found:
         return found
@@ -75,7 +79,10 @@ def _find_ffmpeg() -> str:
         return str(imageio_ffmpeg.get_ffmpeg_exe())
     except Exception:
         pass
-    raise FileNotFoundError("ffmpeg not found in PATH or CINEMACORE_FFMPEG")
+    raise FileNotFoundError(
+        "ffmpeg not found. Put ffmpeg.exe in <H3_ROOT>/ffmpeg_bins/, install `imageio-ffmpeg` "
+        "(pip install imageio-ffmpeg), add ffmpeg to PATH, or set CINEMACORE_FFMPEG."
+    )
 
 
 def _enforce_stage3_vram_profile(profile: str) -> Optional[float]:
@@ -781,6 +788,8 @@ def run_encode_ref(args: argparse.Namespace) -> Dict[str, Any]:
 @torch.no_grad()
 def run_decode(args: argparse.Namespace) -> Dict[str, Any]:
     t0 = time.perf_counter()
+    # Fail-fast preflight: ensure ffmpeg exists BEFORE spending ~2 min decoding frames!
+    _find_ffmpeg()
     # Probe Hybrid clean dGPU via NVML BEFORE any CUDA ctx init (avoids 1.13 GiB WDDM bias!)
     from runtime_h3.vram_budget import probe_hybrid_clean_dgpu
     hybrid_clean_dgpu = False

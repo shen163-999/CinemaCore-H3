@@ -24,9 +24,10 @@ def _find_ffmpeg() -> str:
     env_ff = os.environ.get("CINEMACORE_FFMPEG", "").strip()
     if env_ff and Path(env_ff).is_file():
         return env_ff
-    local_ff = _H3_ROOT / "ffmpeg_bins" / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")
-    if local_ff.is_file():
-        return str(local_ff)
+    exe_name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+    for cand in (_H3_ROOT / "ffmpeg_bins" / exe_name, _H3_ROOT / "bin" / exe_name):
+        if cand.is_file():
+            return str(cand)
     found = shutil.which("ffmpeg")
     if found:
         return found
@@ -36,7 +37,10 @@ def _find_ffmpeg() -> str:
         return str(imageio_ffmpeg.get_ffmpeg_exe())
     except Exception:
         pass
-    raise FileNotFoundError("ffmpeg not found. Install FFmpeg on PATH or set CINEMACORE_FFMPEG.")
+    raise FileNotFoundError(
+        "ffmpeg not found. Put ffmpeg.exe in <H3_ROOT>/ffmpeg_bins/, install `imageio-ffmpeg` "
+        "(pip install imageio-ffmpeg), add ffmpeg to PATH, or set CINEMACORE_FFMPEG."
+    )
 
 
 def _find_ffprobe() -> str:
