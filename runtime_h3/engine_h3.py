@@ -14,8 +14,10 @@ Anti-Wax Lossless Core (Strictly Preserved):
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -43,6 +45,36 @@ else:
 STAGE1_SCRIPT = H3_ROOT / "runtime_h3" / "stage1_qwen3vl_worker.py"
 STAGE2_SCRIPT = H3_ROOT / "runtime_h3" / "stage2_h3_dit_worker.py"
 STAGE3_SCRIPT = H3_ROOT / "runtime_h3" / "stage3_h3_vae_worker.py"
+COND_CACHE_DIR = H3_ROOT / "tmp" / "cond_cache"
+
+
+def _compute_cond_cache_key(
+    idea: str,
+    *,
+    clipproj: str,
+    skip_expand: bool,
+    duration_s: float,
+    ref_images: Optional[List[Path]],
+) -> str:
+    h = hashlib.sha256()
+    h.update(f"v1|{clipproj}|{int(bool(skip_expand))}|".encode("utf-8"))
+    if not skip_expand:
+        h.update(f"dur={duration_s:.1f}|".encode("utf-8"))
+        for rp in (ref_images or []):
+            if rp and rp.is_file():
+                st = rp.stat()
+                h.update(f"{rp.name}:{st.st_size}:{st.st_mtime_ns}|".encode("utf-8"))
+    h.update((idea or "").strip().encode("utf-8"))
+    return h.hexdigest()[:16]
+
+
+def _prune_cond_cache(max_entries: int = 8) -> None:
+    if not COND_CACHE_DIR.is_dir():
+        return
+    pts = sorted(COND_CACHE_DIR.glob("cond_*.pt"), key=lambda p: p.stat().st_mtime, reverse=True)
+    for old_pt in pts[max_entries:]:
+        old_pt.unlink(missing_ok=True)
+        old_pt.with_suffix(".json").unlink(missing_ok=True)
 
 
 def _run_subproc(cmd: List[str], tag: str, *, env_extra: Optional[Dict[str, str]] = None) -> float:
@@ -113,6 +145,9 @@ def run_single_shot(
     delta_skip_ratio: float = 0.185,
     video_vae_mode: str = "native_w8a8",
     ckpt_override: str = "",
+    enable_cond_cache: bool = True,
+    domain_lora: str = "",
+    domain_lora_scale: float = 0.75,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
     # Fail-fast preflight: ensure ffmpeg exists BEFORE running 6-10 min of Stage 1 + Stage 2!
@@ -121,26 +156,62 @@ def run_single_shot(
     py = str(PYTHON_EXE if PYTHON_EXE.is_file() else Path(sys.executable))
     eff_prof_s1 = "8gb" if vram_profile == "8gb" else "12gb"
 
-    # 1. Stage 1: Qwen3-VL-8B-FP8 + ClipProj MLP
+    # 1. Stage 1: Qwen3-VL-8B-FP8 + ClipProj MLP (with same-prompt cond.pt cache hit!)
     cond_pt = cond_pt_override or (out_dir / f"{shot_name}_cond.pt")
     cond_json = out_dir / f"{shot_name}_stage1.json"
     s1_s = 0.0
+    cond_cache_hit = False
     if cond_pt_override is None or not cond_pt.is_file():
-        s1_cmd = [
-            py, "-B", "-u", str(STAGE1_SCRIPT),
-            "--idea", idea,
-            "--out-pt", str(cond_pt),
-            "--out-json", str(cond_json),
-            "--vram-profile", eff_prof_s1,
-            "--clipproj", str(clipproj),
-            "--duration", str(duration_s),
-        ]
-        if skip_expand:
-            s1_cmd.append("--skip-expand")
-        if ref_images:
-            s1_cmd.append("--ref-images")
-            s1_cmd.extend(str(p) for p in ref_images)
-        s1_s = _run_subproc(s1_cmd, f"{shot_name}:Stage1-Qwen3VL-ClipProj")
+        cache_pt: Optional[Path] = None
+        cache_json: Optional[Path] = None
+        if enable_cond_cache and idea.strip():
+            ckey = _compute_cond_cache_key(
+                idea,
+                clipproj=str(clipproj),
+                skip_expand=bool(skip_expand),
+                duration_s=float(duration_s),
+                ref_images=ref_images,
+            )
+            COND_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            cache_pt = COND_CACHE_DIR / f"cond_{ckey}.pt"
+            cache_json = COND_CACHE_DIR / f"cond_{ckey}.json"
+            if cache_pt.is_file() and cache_pt.stat().st_size > 1024:
+                t_hit = time.perf_counter()
+                shutil.copy2(str(cache_pt), str(cond_pt))
+                if cache_json.is_file():
+                    shutil.copy2(str(cache_json), str(cond_json))
+                cache_pt.touch()
+                s1_s = round(time.perf_counter() - t_hit, 2)
+                cond_cache_hit = True
+                print(
+                    f"[EngineH3] Stage1 cond cache HIT ({cache_pt.name}, {s1_s}s) — skipped Qwen3-VL reload (saved ~45-90s!)",
+                    flush=True,
+                )
+
+        if not cond_cache_hit:
+            s1_cmd = [
+                py, "-B", "-u", str(STAGE1_SCRIPT),
+                "--idea", idea,
+                "--out-pt", str(cond_pt),
+                "--out-json", str(cond_json),
+                "--vram-profile", eff_prof_s1,
+                "--clipproj", str(clipproj),
+                "--duration", str(duration_s),
+            ]
+            if skip_expand:
+                s1_cmd.append("--skip-expand")
+            if ref_images:
+                s1_cmd.append("--ref-images")
+                s1_cmd.extend(str(p) for p in ref_images)
+            s1_s = _run_subproc(s1_cmd, f"{shot_name}:Stage1-Qwen3VL-ClipProj")
+            if enable_cond_cache and cache_pt is not None and cond_pt.is_file():
+                try:
+                    shutil.copy2(str(cond_pt), str(cache_pt))
+                    if cond_json.is_file() and cache_json is not None:
+                        shutil.copy2(str(cond_json), str(cache_json))
+                    _prune_cond_cache(max_entries=8)
+                except Exception:
+                    pass
 
     # 2. Optional Encode-Ref subprocess(es) for FL2VA keyframes / Ref2VA images, videos & audio
     enc_s = 0.0
@@ -275,6 +346,8 @@ def run_single_shot(
         s2_cmd.extend(str(p) for p in ref_vid_pts)
     if ref_aud_pt:
         s2_cmd.extend(["--ref-audio-pt", str(ref_aud_pt)])
+    if domain_lora and Path(domain_lora).is_file():
+        s2_cmd.extend(["--domain-lora", str(domain_lora), "--domain-lora-scale", str(domain_lora_scale)])
     s2_s = _run_subproc(s2_cmd, f"{shot_name}:Stage2-H3-DiT({eff_preset})")
 
     # 4. Stage 3: 36L Native Lossless cuDNN SDPA VideoVAE + 32kHz Stereo AudioVAE + MP4 Mux
@@ -465,6 +538,9 @@ def main() -> int:
         choices=["native_w8a8", "native_w8a16", "native_fp16", "fp16"],
         default="native_w8a8",
     )
+    ap.add_argument("--cond-cache", action=argparse.BooleanOptionalAction, default=True, help="Reuse Stage 1 cond.pt for identical prompts (saves ~45-90s on seed rerolls)")
+    ap.add_argument("--domain-lora", default="", help="Optional custom domain/style LoRA .safetensors (default empty = pure 0-LoRA)")
+    ap.add_argument("--domain-lora-scale", type=float, default=0.75, help="Optional --domain-lora scale (0.0..1.5)")
     args = ap.parse_args()
 
     out_dir = Path(args.out_dir)
@@ -495,6 +571,9 @@ def main() -> int:
             delta_skip=args.delta_skip,
             delta_skip_ratio=args.delta_skip_ratio,
             video_vae_mode=args.video_vae_mode,
+            enable_cond_cache=bool(args.cond_cache),
+            domain_lora=str(args.domain_lora or ""),
+            domain_lora_scale=float(args.domain_lora_scale),
         )
     else:
         idea = args.idea or (args.ideas[0] if args.ideas else "")
@@ -533,6 +612,9 @@ def main() -> int:
             delta_skip=args.delta_skip,
             delta_skip_ratio=args.delta_skip_ratio,
             video_vae_mode=args.video_vae_mode,
+            enable_cond_cache=bool(args.cond_cache),
+            domain_lora=str(args.domain_lora or ""),
+            domain_lora_scale=float(args.domain_lora_scale),
         )
     print(json.dumps({"ok": res["ok"], "out": res.get("stitched_mp4") or res.get("out_mp4")}, ensure_ascii=False), flush=True)
     return 0

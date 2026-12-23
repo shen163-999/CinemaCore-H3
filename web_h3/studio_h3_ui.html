@@ -1,24 +1,42 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>CINEMACORE H3</title>
 <style>
-  :root {
+  :root, html[data-theme="dark"] {
     --bg: #09090b;
+    --bg-glow: rgba(212, 175, 106, 0.045);
+    --header-bg: rgba(9, 9, 11, 0.86);
+    --rail-bg: rgba(13, 13, 16, 0.78);
     --surface: #111114;
     --surface-2: #18181c;
     --surface-hover: #212127;
+    --en-strip-bg: rgba(17, 17, 20, 0.94);
+    --log-bg: rgba(7, 7, 9, 0.96);
+    --float-bg: rgba(18, 18, 22, 0.96);
+    --monitor-bg: radial-gradient(700px 300px at 50% 45%, rgba(212, 175, 106, 0.04), #050507 70%);
+    --monitor-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
+    --dock-shadow: 0 20px 56px rgba(0, 0, 0, 0.55);
     --line: rgba(255, 255, 255, 0.075);
     --line-strong: rgba(255, 255, 255, 0.16);
+    --dashed-line: rgba(255, 255, 255, 0.16);
+    --seg-active-ring: rgba(255, 255, 255, 0.08);
+    --scroll-thumb: rgba(255, 255, 255, 0.12);
+    --scroll-thumb-hover: rgba(255, 255, 255, 0.22);
     --ink: #f4f4f5;
     --ink-2: #a1a1aa;
     --ink-3: #63636e;
+    --btn-go-bg: #f4f4f5;
+    --btn-go-fg: #09090b;
+    --btn-go-hover: #ffffff;
     --gold: #d4af6a;
     --gold-soft: rgba(212, 175, 106, 0.13);
+    --gold-hover: rgba(212, 175, 106, 0.22);
     --gold-line: rgba(212, 175, 106, 0.36);
     --ok: #6ee7b7;
+    --ok-line: rgba(110, 231, 183, 0.32);
     --danger: #f87171;
     --r-sm: 8px;
     --r-md: 12px;
@@ -27,24 +45,61 @@
     --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
   }
 
+  /* ── Warm Ivory / Alabaster Paper Theme ─────────────────────────────────── */
+  html[data-theme="ivory"] {
+    --bg: #f4efe6;
+    --bg-glow: rgba(182, 144, 86, 0.09);
+    --header-bg: rgba(244, 239, 230, 0.88);
+    --rail-bg: rgba(248, 244, 236, 0.86);
+    --surface: #fbf8f2;
+    --surface-2: #ede6da;
+    --surface-hover: #e4dbcc;
+    --en-strip-bg: rgba(251, 248, 242, 0.96);
+    --log-bg: #eee7db;
+    --float-bg: rgba(251, 248, 242, 0.96);
+    --monitor-bg: radial-gradient(720px 320px at 50% 45%, rgba(168, 126, 58, 0.06), #eae3d6 74%);
+    --monitor-shadow: 0 18px 48px rgba(46, 36, 24, 0.10);
+    --dock-shadow: 0 14px 36px rgba(46, 36, 24, 0.08);
+    --line: rgba(42, 34, 24, 0.09);
+    --line-strong: rgba(42, 34, 24, 0.20);
+    --dashed-line: rgba(42, 34, 24, 0.22);
+    --seg-active-ring: rgba(42, 34, 24, 0.10);
+    --scroll-thumb: rgba(42, 34, 24, 0.16);
+    --scroll-thumb-hover: rgba(42, 34, 24, 0.28);
+    --ink: #1e1a16;
+    --ink-2: #5b5248;
+    --ink-3: #8e8478;
+    --btn-go-bg: #1e1a16;
+    --btn-go-fg: #fbf8f2;
+    --btn-go-hover: #332c25;
+    --gold: #9a6b22;
+    --gold-soft: rgba(154, 107, 34, 0.11);
+    --gold-hover: rgba(154, 107, 34, 0.19);
+    --gold-line: rgba(154, 107, 34, 0.34);
+    --ok: #15803d;
+    --ok-line: rgba(21, 128, 61, 0.30);
+    --danger: #dc2626;
+  }
+
   * { box-sizing: border-box; -webkit-font-smoothing: antialiased; }
   html, body { height: 100%; margin: 0; }
   body {
-    background: radial-gradient(1200px 560px at 50% -12%, rgba(212, 175, 106, 0.045), transparent 60%), var(--bg);
+    background: radial-gradient(1200px 560px at 50% -12%, var(--bg-glow), transparent 60%), var(--bg);
     color: var(--ink);
     font-family: var(--font-sans);
     font-size: 12.5px;
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    transition: background-color 0.22s ease, color 0.22s ease;
   }
 
   ::-webkit-scrollbar { width: 5px; height: 5px; }
   ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); border-radius: 99px; }
-  ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.2); }
+  ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
 
-  /* ── Top Header (44px, exact V2 minimalist darkroom DNA) ────────────────── */
+  /* ── Top Header ─────────────────────────────────────────────────────────── */
   header {
     height: 44px;
     flex: 0 0 44px;
@@ -53,9 +108,10 @@
     justify-content: space-between;
     padding: 0 18px;
     border-bottom: 1px solid var(--line);
-    background: rgba(9, 9, 11, 0.86);
+    background: var(--header-bg);
     backdrop-filter: blur(14px);
     z-index: 30;
+    transition: background-color 0.22s ease, border-color 0.22s ease;
   }
   .top-left, .top-right { display: flex; align-items: center; gap: 10px; }
   .brand { display: flex; align-items: center; gap: 9px; user-select: none; margin-right: 4px; }
@@ -72,15 +128,15 @@
     font-family: var(--font-mono);
     font-size: 10px;
     color: var(--ok);
-    border: 1px solid rgba(110, 231, 183, 0.3);
+    border: 1px solid var(--ok-line);
     border-radius: 999px;
     padding: 1px 7px;
   }
 
   .status-center { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); letter-spacing: 0.04em; }
   .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); transition: 0.25s; }
-  .dot.ok { background: var(--ok); box-shadow: 0 0 9px rgba(110, 231, 183, 0.45); }
-  .dot.run { background: var(--gold); box-shadow: 0 0 12px rgba(212, 175, 106, 0.8); animation: pulse 1.6s ease-in-out infinite; }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok-line); }
+  .dot.run { background: var(--gold); box-shadow: 0 0 10px var(--gold-line); animation: pulse 1.6s ease-in-out infinite; }
   .dot.err { background: var(--danger); }
   @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.42; transform: scale(0.8); } }
 
@@ -100,17 +156,18 @@
   }
   .hdr-btn:hover { color: var(--ink); border-color: var(--line-strong); background: var(--surface); }
   .hdr-btn.active { color: var(--gold); border-color: var(--gold-line); background: var(--gold-soft); }
+  .theme-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; padding: 3px 10px; }
 
-  /* ── 3-Zone Collapsible Cinema Darkroom Shell ───────────────────────────── */
+  /* ── 3-Zone Collapsible Cinema Shell ────────────────────────────────────── */
   .shell { flex: 1 1 auto; min-height: 0; display: flex; overflow: hidden; }
 
   .rail {
     height: 100%;
-    background: rgba(13, 13, 16, 0.78);
+    background: var(--rail-bg);
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
-    transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s;
+    transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s, background-color 0.22s ease;
     overflow: hidden;
   }
   .rail-left { width: 238px; border-right: 1px solid var(--line); }
@@ -169,15 +226,17 @@
     height: 100%;
     max-height: 58vh;
     aspect-ratio: 16 / 9;
-    background: radial-gradient(700px 300px at 50% 45%, rgba(212, 175, 106, 0.04), #050507 70%);
+    background: var(--monitor-bg);
     border: 1px solid var(--line);
     border-radius: var(--r-lg);
     overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
+    box-shadow: var(--monitor-shadow);
+    transition: background 0.22s ease, box-shadow 0.22s ease;
   }
+  .monitor.playing { background: #050507; }
   .monitor video { width: 100%; height: 100%; object-fit: contain; background: #000; display: none; }
   .monitor video.active { display: block; }
   .empty-mark { text-align: center; user-select: none; padding: 20px; }
@@ -206,7 +265,7 @@
 
   .en-strip {
     display: none;
-    background: rgba(17, 17, 20, 0.94);
+    background: var(--en-strip-bg);
     border: 1px solid var(--line);
     border-radius: var(--r-md);
     padding: 8px 12px;
@@ -235,11 +294,11 @@
     border: 1px solid var(--line);
     border-radius: var(--r-lg);
     padding: 9px 12px 10px;
-    box-shadow: 0 20px 56px rgba(0, 0, 0, 0.55);
+    box-shadow: var(--dock-shadow);
     display: flex;
     flex-direction: column;
     gap: 9px;
-    transition: border-color 0.2s;
+    transition: border-color 0.2s, background-color 0.22s ease, box-shadow 0.22s ease;
   }
   .dock:focus-within { border-color: var(--line-strong); }
 
@@ -255,7 +314,7 @@
     height: 44px;
     flex: 0 0 44px;
     border-radius: 10px;
-    border: 1px dashed rgba(255, 255, 255, 0.16);
+    border: 1px dashed var(--dashed-line);
     background: var(--surface-2);
     display: flex;
     align-items: center;
@@ -274,7 +333,7 @@
   .ff-clear {
     position: absolute; top: 2px; right: 2px;
     width: 16px; height: 16px; border-radius: 50%; border: none;
-    background: rgba(9, 9, 11, 0.85); color: var(--ink);
+    background: var(--float-bg); color: var(--ink);
     font-size: 11px; line-height: 16px; cursor: pointer; display: none; padding: 0;
   }
   .ff-slot.has-img:hover .ff-clear { display: block; }
@@ -309,12 +368,12 @@
     cursor: pointer;
     transition: 0.15s;
   }
-  .btn-ai:hover:not(:disabled) { background: rgba(212, 175, 106, 0.22); }
+  .btn-ai:hover:not(:disabled) { background: var(--gold-hover); }
   .btn-ai:disabled { opacity: 0.36; cursor: not-allowed; }
   .btn-go {
-    background: var(--ink);
-    color: #09090b;
-    border: 1px solid var(--ink);
+    background: var(--btn-go-bg);
+    color: var(--btn-go-fg);
+    border: 1px solid var(--btn-go-bg);
     border-radius: 10px;
     height: 34px;
     padding: 0 18px;
@@ -325,7 +384,7 @@
     cursor: pointer;
     transition: 0.15s;
   }
-  .btn-go:hover:not(:disabled) { background: #fff; transform: translateY(-0.5px); }
+  .btn-go:hover:not(:disabled) { background: var(--btn-go-hover); transform: translateY(-0.5px); }
   .btn-go:disabled { opacity: 0.35; cursor: not-allowed; }
   .btn-stop {
     background: rgba(248, 113, 113, 0.12);
@@ -371,7 +430,7 @@
     transition: 0.14s;
   }
   .seg button:hover { color: var(--ink-2); }
-  .seg button.active { background: var(--surface-2); color: var(--ink); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+  .seg button.active { background: var(--surface-2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--seg-active-ring); }
   .seg.gold button.active { color: var(--gold); }
 
   .ghost-btn {
@@ -405,7 +464,7 @@
   .mini-input:focus, .mini-textarea:focus { border-color: var(--gold-line); }
 
   .drop-mini {
-    border: 1px dashed rgba(255, 255, 255, 0.14);
+    border: 1px dashed var(--dashed-line);
     border-radius: var(--r-sm);
     padding: 10px;
     text-align: center;
@@ -421,7 +480,7 @@
   .ref-thumb img { width: 100%; height: 100%; object-fit: cover; }
   .ref-thumb button {
     position: absolute; top: 2px; right: 2px; width: 15px; height: 15px; border-radius: 50%; border: none;
-    background: rgba(9, 9, 11, 0.85); color: var(--ink); font-size: 10px; cursor: pointer; padding: 0;
+    background: var(--float-bg); color: var(--ink); font-size: 10px; cursor: pointer; padding: 0;
   }
 
   .hist-card {
@@ -469,7 +528,7 @@
   .log-wrap.show { display: block; }
   .log-drawer {
     width: 100%;
-    background: rgba(7, 7, 9, 0.96);
+    background: var(--log-bg);
     border: 1px solid var(--line);
     border-radius: var(--r-md);
     padding: 9px 12px;
@@ -489,7 +548,7 @@
     position: absolute;
     right: 14px;
     bottom: 10px;
-    background: rgba(18, 18, 22, 0.94);
+    background: var(--float-bg);
     border: 1px solid var(--gold-line);
     color: var(--gold);
     border-radius: 999px;
@@ -497,7 +556,7 @@
     font-size: 10.5px;
     font-family: inherit;
     cursor: pointer;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
   }
   .log-bottom-btn.show { display: inline-flex; align-items: center; gap: 4px; }
   .toast-bar {
@@ -505,7 +564,7 @@
     top: 56px;
     left: 50%;
     transform: translateX(-50%) translateY(-8px);
-    background: rgba(18, 18, 22, 0.96);
+    background: var(--float-bg);
     border: 1px solid var(--gold-line);
     color: var(--gold);
     border-radius: 999px;
@@ -545,6 +604,7 @@
       <span>RAM <strong id="hwRam">--</strong></span>
       <span>SWAP <strong id="hwSwap">--</strong></span>
     </div>
+    <button class="hdr-btn theme-pill" id="btnTheme" onclick="toggleTheme()" title="切换暗房深黑 / 温润米白主题">◐ 米白</button>
   </div>
 </header>
 
@@ -574,7 +634,7 @@
   <main class="stage">
     <div class="monitor-wrap">
       <div class="nvme-pill" id="nvmeNotice">首次运行将自动建 NVMe 零 Swap 缓存 (~40s)，后续秒级命中</div>
-      <div class="monitor">
+      <div class="monitor" id="monitorFrame">
         <video id="mainVideo" controls playsinline></video>
         <div class="empty-mark" id="emptyStage">
           <div class="empty-title">CINEMACORE H3</div>
@@ -618,6 +678,13 @@
             <button class="ff-clear" onclick="clearFirstFrame(event)">×</button>
           </div>
           <input id="firstFrameInput" type="file" accept="image/*" style="display:none" />
+
+          <div class="ff-slot" id="lfSlot" title="上传尾帧图 (FL2VA 首尾过渡，可选)" onclick="document.getElementById('lastFrameInput').click()">
+            <span class="ff-plus">+尾帧</span>
+            <img id="lfPreview" alt="" />
+            <button class="ff-clear" onclick="clearLastFrame(event)">×</button>
+          </div>
+          <input id="lastFrameInput" type="file" accept="image/*" style="display:none" />
 
           <textarea class="idea-box" id="ideaBox" rows="1" placeholder="描述你想拍的画面与声音，或直接输入英文 Prompt..."></textarea>
 
@@ -676,6 +743,21 @@
       </div>
 
       <div>
+        <div class="sec-head">
+          <span>领域 LoRA（可选）</span>
+          <button class="ghost-btn" style="padding:1px 7px;font-size:10px;" onclick="refreshLoras()">刷新</button>
+        </div>
+        <select class="mini-input" id="domainLoraSel" onchange="onLoraChange()" style="margin-bottom:6px;">
+          <option value="">无（0-LoRA 旗舰原版）</option>
+        </select>
+        <div id="loraScaleRow" style="display:none;align-items:center;gap:8px;font-family:var(--font-mono);font-size:10.5px;color:var(--ink-2);">
+          <span>强度</span>
+          <input type="range" id="domainLoraScale" min="0.1" max="1.2" step="0.05" value="0.75" style="flex:1;accent-color:var(--gold);" oninput="document.getElementById('loraScaleVal').textContent=Number(this.value).toFixed(2)" />
+          <span id="loraScaleVal">0.75</span>
+        </div>
+      </div>
+
+      <div>
         <div class="sec-head"><span>DIRECTOR 显存管理</span></div>
         <button class="ghost-btn" style="width:100%;padding:6px;" onclick="releaseDirector()">立即释放 8087 显存</button>
       </div>
@@ -696,6 +778,8 @@ const state = {
   vram_profile: "auto",
   continuum_enabled: false,
   first_frame: "",
+  last_frame: "",
+  domain_lora: "",
   ref_images: [],
   director_available: false,
   lastPlayedMp4: "",
@@ -716,6 +800,26 @@ function toast(msg) {
   clearTimeout(_toastTimer);
   _toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
 }
+
+function applyTheme(theme, silent = false) {
+  const t = theme === "ivory" ? "ivory" : "dark";
+  document.documentElement.setAttribute("data-theme", t);
+  const btn = document.getElementById("btnTheme");
+  if (btn) btn.textContent = t === "ivory" ? "◐ 深黑" : "◐ 米白";
+  try { localStorage.setItem("cinemacore_h3_theme", t); } catch (e) {}
+  if (!silent) toast(t === "ivory" ? "已切换为温润米白主题" : "已切换为暗房深黑主题");
+}
+
+function toggleTheme() {
+  const cur = document.documentElement.getAttribute("data-theme") || "dark";
+  applyTheme(cur === "ivory" ? "dark" : "ivory");
+}
+
+(function initTheme() {
+  let saved = "dark";
+  try { saved = localStorage.getItem("cinemacore_h3_theme") || "dark"; } catch (e) {}
+  applyTheme(saved, true);
+})();
 
 function toggleRail(side) {
   const el = document.getElementById(side === "left" ? "railLeft" : "railRight");
@@ -799,6 +903,43 @@ function clearFirstFrame(ev) {
   document.getElementById("firstFrameInput").value = "";
 }
 
+document.getElementById("lastFrameInput").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const res = await uploadFile(f, "last");
+  if (res.ok) {
+    state.last_frame = res.path;
+    document.getElementById("lfPreview").src = res.dataUrl;
+    document.getElementById("lfSlot").classList.add("has-img");
+  }
+});
+function clearLastFrame(ev) {
+  ev.stopPropagation();
+  state.last_frame = "";
+  document.getElementById("lfSlot").classList.remove("has-img");
+  document.getElementById("lastFrameInput").value = "";
+}
+
+async function refreshLoras() {
+  try {
+    const r = await fetch("/api/loras");
+    const d = await r.json();
+    const sel = document.getElementById("domainLoraSel");
+    const prev = sel.value;
+    sel.innerHTML = `<option value="">无（0-LoRA 旗舰原版）</option>` + (d.items || []).map(it =>
+      `<option value="${escapeHtml(it.path)}">${escapeHtml(it.name)} (${it.size_mb}MB)</option>`
+    ).join("");
+    if (prev && (d.items || []).some(it => it.path === prev)) sel.value = prev;
+    onLoraChange();
+  } catch (e) {}
+}
+
+function onLoraChange() {
+  const sel = document.getElementById("domainLoraSel");
+  state.domain_lora = sel.value || "";
+  document.getElementById("loraScaleRow").style.display = state.domain_lora ? "flex" : "none";
+}
+
 document.getElementById("refImagesInput").addEventListener("change", async (e) => {
   for (const f of Array.from(e.target.files)) {
     const res = await uploadFile(f, "ref");
@@ -817,6 +958,7 @@ function playVideo(mp4Path, item = null) {
   const v = document.getElementById("mainVideo");
   v.src = "/api/media?path=" + encodeURIComponent(mp4Path);
   v.classList.add("active");
+  document.getElementById("monitorFrame").classList.add("playing");
   document.getElementById("emptyStage").style.display = "none";
   v.play().catch(() => {});
   state.lastPlayedMp4 = mp4Path;
@@ -975,6 +1117,9 @@ async function startRender() {
       continuum_chunks: parseInt(document.getElementById("continuumChunks").value || "3", 10),
       continuum_shots: contShots,
       first_frame: state.first_frame,
+      last_frame: state.last_frame,
+      domain_lora: state.domain_lora,
+      domain_lora_scale: parseFloat(document.getElementById("domainLoraScale").value || "0.75"),
       ref_images: state.ref_images.map(x => x.path),
     }),
   });
@@ -1060,6 +1205,7 @@ async function pollStatus() {
 }
 
 refreshHistory();
+refreshLoras();
 pollStatus();
 setInterval(pollStatus, 1000);
 </script>

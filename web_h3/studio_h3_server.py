@@ -42,11 +42,13 @@ STUDIO_H3_BUILD = "1.0.0-phaseK"
 UI_HTML_PATH = H3_ROOT / "web_h3" / "studio_h3_ui.html"
 STUDIO_OUT_DIR = H3_ROOT / "outputs" / "studio_h3"
 UPLOAD_DIR = H3_ROOT / "tmp" / "uploads"
+DOMAIN_LORA_DIR = H3_ROOT / "models" / "domain_loras"
 ENGINE_SCRIPT = H3_ROOT / "runtime_h3" / "engine_h3.py"
 CONTINUUM_SCRIPT = H3_ROOT / "runtime_h3" / "continuum_engine.py"
 
 STUDIO_OUT_DIR.mkdir(parents=True, exist_ok=True)
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+DOMAIN_LORA_DIR.mkdir(parents=True, exist_ok=True)
 
 ALLOWED_MEDIA_ROOTS = [
     STUDIO_OUT_DIR.resolve(),
@@ -238,7 +240,20 @@ def _run_render_worker(payload: Dict[str, Any]) -> None:
     continuum_chunks = max(2, min(8, int(payload.get("continuum_chunks") or 2)))
     continuum_shots = [str(s).strip() for s in (payload.get("continuum_shots") or []) if str(s).strip()]
     first_frame = str(payload.get("first_frame") or "").strip()
+    last_frame = str(payload.get("last_frame") or "").strip()
     ref_images = [str(p).strip() for p in (payload.get("ref_images") or []) if str(p).strip()]
+    domain_lora = str(payload.get("domain_lora") or "").strip()
+    try:
+        domain_lora_scale = max(0.0, min(1.5, float(payload.get("domain_lora_scale") or 0.75)))
+    except (TypeError, ValueError):
+        domain_lora_scale = 0.75
+    if domain_lora:
+        lp = Path(domain_lora)
+        try:
+            if not (lp.is_file() and lp.resolve().is_relative_to(DOMAIN_LORA_DIR.resolve())):
+                domain_lora = ""
+        except Exception:
+            domain_lora = ""
 
     # Persist complete prompt & parameter metadata so any clip can be reused in 1 click
     try:
@@ -257,6 +272,9 @@ def _run_render_worker(payload: Dict[str, Any]) -> None:
                     "continuum_enabled": continuum_enabled,
                     "continuum_chunks": continuum_chunks,
                     "continuum_shots": continuum_shots,
+                    "last_frame": last_frame,
+                    "domain_lora": domain_lora,
+                    "domain_lora_scale": domain_lora_scale,
                     "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
                 },
                 ensure_ascii=False,
@@ -325,10 +343,14 @@ def _run_render_worker(payload: Dict[str, Any]) -> None:
         ]
         if first_frame and Path(first_frame).is_file():
             cmd.extend(["--first-frame", first_frame])
+        if last_frame and Path(last_frame).is_file():
+            cmd.extend(["--last-frame", last_frame])
         valid_refs = [r for r in ref_images if Path(r).is_file()]
         if valid_refs:
             cmd.append("--ref-images")
             cmd.extend(valid_refs)
+        if domain_lora:
+            cmd.extend(["--domain-lora", domain_lora, "--domain-lora-scale", f"{domain_lora_scale:.2f}"])
         expected_mp4 = work_dir / f"{run_id}.mp4"
 
     _log(f"启动命令: {' '.join(cmd[:8])} ... (preset={preset}, vram={vram_profile}, dur={duration_s}s)")
@@ -438,6 +460,19 @@ def _load_clip_metadata(mp4_path: Path) -> Dict[str, Any]:
     return meta
 
 
+def _list_domain_loras() -> List[Dict[str, Any]]:
+    items: List[Dict[str, Any]] = []
+    if not DOMAIN_LORA_DIR.is_dir():
+        return items
+    for p in sorted(DOMAIN_LORA_DIR.glob("*.safetensors"), key=lambda x: x.stat().st_mtime, reverse=True):
+        items.append({
+            "name": p.name,
+            "path": str(p.resolve()),
+            "size_mb": round(p.stat().st_size / (1024 ** 2), 1),
+        })
+    return items
+
+
 def _list_history(limit: int = 24) -> List[Dict[str, Any]]:
     items: List[Dict[str, Any]] = []
     if not STUDIO_OUT_DIR.is_dir():
@@ -511,6 +546,10 @@ class StudioH3Handler(BaseHTTPRequestHandler):
 
         if path == "/api/history":
             self._send_json({"ok": True, "items": _list_history()})
+            return
+
+        if path == "/api/loras":
+            self._send_json({"ok": True, "dir": str(DOMAIN_LORA_DIR.resolve()), "items": _list_domain_loras()})
             return
 
         if path == "/api/media":

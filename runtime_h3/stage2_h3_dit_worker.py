@@ -627,6 +627,17 @@ def run_stage2_dit(args: argparse.Namespace) -> Dict[str, Any]:
     steps, need_lora, step_plan = _build_infer_schedule("native_pure_spectrum", eff_steps_override)
     handoff_step = -1
     lora_path: Optional[Path] = None
+    domain_lora_arg = str(getattr(args, "domain_lora", "") or "").strip()
+    domain_lora_scale = max(0.0, min(1.5, float(getattr(args, "domain_lora_scale", 0.75) or 0.75)))
+    if domain_lora_arg:
+        cand_lora = Path(domain_lora_arg)
+        if cand_lora.is_file() and domain_lora_scale > 0.0:
+            lora_path = cand_lora
+            need_lora = True
+            for sp_item in step_plan:
+                sp_item["lora_scale"] = domain_lora_scale
+        else:
+            print(f"[Stage2-H3] WARNING: --domain-lora ignored (missing file or zero scale): {domain_lora_arg}", flush=True)
 
     # 1. Zero-RAM header scan -> dynamic Hot/Cold partition BEFORE reading weights!
     # Bug #4 fix: strictly cap hot_blocks <= 4 under NVMe Direct I/O -> peak_nvml_used_gib <= 10.5 GiB!
@@ -767,8 +778,8 @@ def run_stage2_dit(args: argparse.Namespace) -> Dict[str, Any]:
     if lora_path is not None and lora_inline.get("enabled"):
         lora_info = dict(lora_inline)
         print(
-            f"[Stage2-H3] Inline FP8-compact Turbo LoRA (Zero-Swap NVMe): {lora_info.get('lora_file')} "
-            f"({lora_info.get('attached_layers', 0)} layers, {lora_info.get('total_mib', 0.0)} MiB)",
+            f"[Stage2-H3] Inline FP8-compact Domain LoRA (Zero-Swap NVMe): {lora_info.get('lora_file')} "
+            f"({lora_info.get('attached_layers', 0)} layers, {lora_info.get('total_mib', 0.0)} MiB, scale={step_plan[0]['lora_scale']:.2f})",
             flush=True,
         )
     elif lora_path is not None:
@@ -782,8 +793,8 @@ def run_stage2_dit(args: argparse.Namespace) -> Dict[str, Any]:
         )
         lora_info["enabled"] = True
         print(
-            f"[Stage2-H3] Attached FP8-compact Turbo LoRA: {lora_info['lora_file']} "
-            f"({lora_info['attached_layers']} layers, {lora_info['total_mib']} MiB in {lora_info['elapsed_s']}s)",
+            f"[Stage2-H3] Attached FP8-compact Domain LoRA: {lora_info['lora_file']} "
+            f"({lora_info['attached_layers']} layers, {lora_info['total_mib']} MiB, scale={step_plan[0]['lora_scale']:.2f} in {lora_info['elapsed_s']}s)",
             flush=True,
         )
     load_s = round(time.perf_counter() - t_load, 2)
@@ -1560,6 +1571,8 @@ def main() -> int:
     ap.add_argument("--delta-skip", choices=["off", "safe"], default="safe", help="Conservative Δ-Block cold-layer skip (Blocks 12..38)")
     ap.add_argument("--delta-skip-ratio", type=float, default=0.185, help="Fraction of middle 27 blocks to skip (0.185=5 blocks high-fidelity default, 0.111=3 blocks)")
     ap.add_argument("--skip-mode", choices=["off", "conservative"], default="off", help="Legacy experimental skip (DEFAULT: off)")
+    ap.add_argument("--domain-lora", default="", help="Optional custom domain/style LoRA .safetensors (default empty = pure 0-LoRA)")
+    ap.add_argument("--domain-lora-scale", type=float, default=0.75, help="Scale for optional --domain-lora (0.0..1.5, default 0.75)")
     args = ap.parse_args()
     run_stage2_dit(args)
     return 0
