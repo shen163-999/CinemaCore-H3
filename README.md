@@ -3,6 +3,7 @@
 # CinemaCore H3 Unified
 
 **Zero-ComfyUI, 0-LoRA, Native 768p + 32kHz Stereo Audio-Video Engine for MiniMax-H3**  
+**零 ComfyUI · 0-LoRA · 原生 768p + 32kHz 立体声 MiniMax-H3 独立电影工作室引擎**  
 *Running a 20B-class native audio-video DiT on a 12GB laptop GPU (62–71W) and 16GB single-channel RAM — with **0.000 GiB OS Swap**, **zero waxy skin**, and **zero Turbo LoRA degradation**.*
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-d4af6a.svg)](./LICENSE)
@@ -11,7 +12,7 @@
 [![Swap](https://img.shields.io/badge/16GB%20RAM%20Swap-0.000%20GiB-6ee7b7.svg)](#nvme-direct-io-zero-swap-architecture)
 [![Hardware](https://img.shields.io/badge/GPU-RTX%2030%2F40%2F50%20(8GB--24GB%2B)-76b900.svg)](#adaptive-vram-scaling)
 
-[中文文档 (README_ZH.md)](./README_ZH.md) · [Release Notes v1.0.0](./RELEASE_NOTES_v1.0.0.md) · [Third-Party Notices & Compliance](./THIRD_PARTY_NOTICES.md)
+**English** | **[简体中文 (README_ZH.md)](./README_ZH.md)** · [Release Notes v1.0.0](./RELEASE_NOTES_v1.0.0.md) · [Third-Party Notices & Compliance](./THIRD_PARTY_NOTICES.md)
 
 </div>
 
