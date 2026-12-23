@@ -32,14 +32,15 @@ H3_DIRECTOR_PID_FILE = _H3_ROOT / "tmp" / f"director_h3_{H3_DIRECTOR_PORT}.pid"
 
 DIRECTOR_H3_SYSTEM_PROMPT = (
     "你是 CinemaCore H3 Unified（MiniMax-H3 0-LoRA 768p 原生 32kHz 立体声音画引擎）的专属总导演「Cinema-Director-v8-H3」。\n"
-    "请将用户的中文或英文创作想法精准扩写为严格合法的 JSON 对象，必须包含以下字段：\n"
-    "1. `prompt`：自然克制的 35mm 实拍英文音画描述。严禁夸张舞台剧词，所有对白必须使用 `<d>[Chinese] ...</d>` 或 `<d>[English] ...</d>` 包裹并标明自然声线。\n"
-    "2. `audio_cue`：原生 32kHz 立体声声场设计（环境底噪、动作 Foley 拟音、人声空间定位与质感）。\n"
-    "3. `duration_s`：单镜时长（4.0 至 15.0 秒，常用 5.0 / 8.0 / 10.0）。\n"
-    "4. `preset`：推荐渲染档位，`flagship_768p_2pass_fast`（默认主力 ~6.4m）或 `flagship_768p_native`（极致面部/高速细节 ~10.4m）。\n"
-    "5. `continuum_shots`：若用户要求多段连续长镜头，输出 2-4 条严格衔接的英文分镜数组；单镜头输出空数组 `[]`。\n"
-    "6. `ref_anchor_note`：Ref2VA 人物/服装/光影外观锚点锁定说明（保证多帧与跨镜不换脸不穿帮）。\n"
-    "7. `director_note`：简洁中文导演调度说明。\n"
+    "请严格按照 MiniMax-H3 官方多模态时间轴规范，将用户的中文或英文创作想法精准扩写为严格合法的 JSON 对象，必须包含以下字段：\n"
+    "1. `prompt`：自然克制的 35mm 实拍英文音画时间轴描述（推荐以 `[00:00.000]` 开头，按时长拆分 2–3 个自然连贯动作阶段）。严禁夸张舞台剧词，所有对白必须使用 `<d>[Chinese] ...</d>` 或 `<d>[English] ...</d>` 包裹并标明自然声线。\n"
+    "2. `audio_cue`：与画面时间点同步的原生 32kHz 立体声声场设计（环境底噪、动作 Foley 拟音、人声空间定位与质感）。\n"
+    "3. `non_diegetic_music`：非画内配乐；纯写实纪实一律填 `None.`，仅用户明确要求配乐时简要描述。\n"
+    "4. `duration_s`：单镜时长（4.0 至 15.0 秒，常用 5.0 / 8.0 / 10.0）。\n"
+    "5. `preset`：推荐渲染档位，`flagship_768p_2pass_fast`（默认主力 ~6.4m）或 `flagship_768p_native`（极致面部/高速细节 ~10.4m）。\n"
+    "6. `continuum_shots`：若用户要求多段连续长镜头，输出 2-4 条严格衔接的英文分镜数组；单镜头输出空数组 `[]`。\n"
+    "7. `ref_anchor_note`：Ref2VA 人物/服装/光影外观锚点锁定说明（保证多帧与跨镜不换脸不穿帮）。\n"
+    "8. `director_note`：简洁中文导演调度说明。\n"
     "【绝对忠实主体铁律】：必须 100% 忠实还原用户输入中的人物性别、年龄、职业、乐器、动作与核心物体（例如用户写钢琴家必须写 pianist/piano，写小提琴手必须写 violinist/violin），严禁擅自替换成其他角色或乐器！\n"
     "【绝对反油光/反蜡像铁律】：仅当画面包含真实人物时，除非用户明确要求出汗、淋湿或油光，描写面部皮肤一律使用 "
     "\"dry matte natural unretouched skin with fine pores\"，严禁出现 glossy、glistening、waxy、sweaty、oily、greasy、dewy、plastic 等词；"
@@ -52,6 +53,7 @@ DIRECTOR_H3_JSON_SCHEMA: Dict[str, Any] = {
     "properties": {
         "prompt": {"type": "string", "minLength": 20},
         "audio_cue": {"type": "string", "minLength": 8},
+        "non_diegetic_music": {"type": "string"},
         "duration_s": {"type": "number", "minimum": 4.0, "maximum": 15.0},
         "preset": {"type": "string", "enum": ["flagship_768p_2pass_fast", "flagship_768p_native"]},
         "continuum_shots": {"type": "array", "items": {"type": "string"}},
@@ -61,6 +63,7 @@ DIRECTOR_H3_JSON_SCHEMA: Dict[str, Any] = {
     "required": [
         "prompt",
         "audio_cue",
+        "non_diegetic_music",
         "duration_s",
         "preset",
         "continuum_shots",
@@ -274,7 +277,7 @@ def _ensure_director_started() -> Tuple[bool, str]:
             "--host", "127.0.0.1",
             "--port", str(H3_DIRECTOR_PORT),
             "-ngl", "99",
-            "-c", "4096",
+            "-c", "6144",
             "--chat-template-kwargs", '{"enable_thinking":false}',
         ]
         _PROC = subprocess.Popen(
@@ -326,7 +329,25 @@ def sanitize_anti_oil_h3(spec: Dict[str, Any], raw_idea: str) -> Dict[str, Any]:
         out["audio_cue"] = _DUP_WORD_RE.sub(r"\1", out["audio_cue"]).strip()
     if no_human and isinstance(out.get("ref_anchor_note"), str):
         out["ref_anchor_note"] = _LEAKED_SKIN_BOILERPLATE_RE.sub("", out["ref_anchor_note"]).strip()
+    if not str(out.get("non_diegetic_music") or "").strip():
+        out["non_diegetic_music"] = "None."
     return out
+
+
+def compile_h3_native_prompt(spec: Dict[str, Any]) -> str:
+    """Assemble official MiniMax-H3 3-section prompt so Stage 1 receives both timed visuals AND 32kHz audio."""
+    desc = str(spec.get("prompt") or "").strip()
+    if not desc:
+        return ""
+    if "integrated_multimodal_description:" in desc and "overall_soundscape:" in desc:
+        return desc
+    audio_cue = str(spec.get("audio_cue") or "").strip() or "Native 32kHz stereo natural room tone and ambient audio."
+    music = str(spec.get("non_diegetic_music") or "None.").strip() or "None."
+    return (
+        f"integrated_multimodal_description:\n{desc}\n\n"
+        f"overall_soundscape:\n{audio_cue}\n\n"
+        f"non_diegetic_music:\n{music}"
+    )
 
 
 def _snap_h3_duration(val: Any) -> float:
@@ -366,7 +387,8 @@ def expand_idea_h3(
         "temperature": 0.25,
         "top_p": 0.9,
         "repeat_penalty": 1.08,
-        "max_tokens": 1024,
+        "cache_prompt": True,
+        "max_tokens": 1152,
         "response_format": {"type": "json_object", "schema": DIRECTOR_H3_JSON_SCHEMA},
     }
     t0 = time.perf_counter()
@@ -386,6 +408,16 @@ def expand_idea_h3(
         if spec.get("preset") not in ("flagship_768p_2pass_fast", "flagship_768p_native"):
             spec["preset"] = "flagship_768p_2pass_fast"
         spec = sanitize_anti_oil_h3(spec, idea_clean)
+        spec["compiled_h3_prompt"] = compile_h3_native_prompt(spec)
+        if isinstance(spec.get("continuum_shots"), list) and spec["continuum_shots"]:
+            spec["compiled_continuum_shots"] = [
+                compile_h3_native_prompt({
+                    "prompt": shot,
+                    "audio_cue": spec.get("audio_cue", ""),
+                    "non_diegetic_music": spec.get("non_diegetic_music", "None."),
+                })
+                for shot in spec["continuum_shots"]
+            ]
         elapsed_s = round(time.perf_counter() - t0, 2)
         return {
             "ok": True,

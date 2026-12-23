@@ -75,6 +75,7 @@ _JOB: Dict[str, Any] = {
     "out_mp4": "",
     "work_dir": "",
     "error": "",
+    "log_seq": 0,
     "logs": [],
 }
 
@@ -83,8 +84,9 @@ def _log(msg: str) -> None:
     line = f"[{time.strftime('%H:%M:%S')}] {msg}"
     with _LOCK:
         _JOB["logs"].append(line)
-        if len(_JOB["logs"]) > 260:
-            _JOB["logs"] = _JOB["logs"][-260:]
+        _JOB["log_seq"] = int(_JOB.get("log_seq") or 0) + 1
+        if len(_JOB["logs"]) > 400:
+            _JOB["logs"] = _JOB["logs"][-400:]
 
 
 def _query_hw() -> Dict[str, Any]:
@@ -229,11 +231,41 @@ def _run_render_worker(payload: Dict[str, Any]) -> None:
     duration_s = max(4.0, min(15.0, duration_s))
     seed = int(payload.get("seed") or 2026)
     prompt = str(payload.get("prompt") or "").strip()
+    idea = str(payload.get("idea") or "").strip()
+    audio_cue = str(payload.get("audio_cue") or "").strip()
+    director_note = str(payload.get("director_note") or "").strip()
     continuum_enabled = bool(payload.get("continuum_enabled", False))
     continuum_chunks = max(2, min(8, int(payload.get("continuum_chunks") or 2)))
     continuum_shots = [str(s).strip() for s in (payload.get("continuum_shots") or []) if str(s).strip()]
     first_frame = str(payload.get("first_frame") or "").strip()
     ref_images = [str(p).strip() for p in (payload.get("ref_images") or []) if str(p).strip()]
+
+    # Persist complete prompt & parameter metadata so any clip can be reused in 1 click
+    try:
+        (work_dir / "studio_meta.json").write_text(
+            json.dumps(
+                {
+                    "run_id": run_id,
+                    "idea": idea,
+                    "prompt": prompt,
+                    "audio_cue": audio_cue,
+                    "director_note": director_note,
+                    "preset": preset,
+                    "vram_profile": vram_profile,
+                    "duration_s": duration_s,
+                    "seed": seed,
+                    "continuum_enabled": continuum_enabled,
+                    "continuum_chunks": continuum_chunks,
+                    "continuum_shots": continuum_shots,
+                    "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
 
     with _LOCK:
         _JOB.update({
@@ -247,6 +279,7 @@ def _run_render_worker(payload: Dict[str, Any]) -> None:
             "out_mp4": "",
             "work_dir": str(work_dir),
             "error": "",
+            "log_seq": int(_JOB.get("log_seq") or 0) + 1,
             "logs": [],
         })
 
@@ -349,17 +382,75 @@ def _run_render_worker(payload: Dict[str, Any]) -> None:
         _log(f"渲染异常: {exc}")
 
 
+def _load_clip_metadata(mp4_path: Path) -> Dict[str, Any]:
+    """Recover prompt & render parameters for a clip from studio_meta.json or legacy stage1/stage2 JSONs."""
+    meta: Dict[str, Any] = {
+        "idea": "",
+        "prompt": "",
+        "audio_cue": "",
+        "director_note": "",
+        "preset": "",
+        "duration_s": 5.0,
+        "seed": 2026,
+        "continuum_enabled": False,
+        "continuum_chunks": 2,
+        "continuum_shots": [],
+    }
+    clip_dir = mp4_path.parent
+    meta_file = clip_dir / "studio_meta.json"
+    if meta_file.is_file():
+        try:
+            doc = json.loads(meta_file.read_text(encoding="utf-8"))
+            for k in meta:
+                if k in doc and doc[k] is not None:
+                    meta[k] = doc[k]
+            return meta
+        except Exception:
+            pass
+
+    stem = mp4_path.stem
+    for s1p in (clip_dir / f"{stem}_stage1.json", *sorted(clip_dir.glob("*_stage1.json"))):
+        if s1p.is_file():
+            try:
+                s1 = json.loads(s1p.read_text(encoding="utf-8"))
+                meta["prompt"] = str(
+                    s1.get("h3_prompt")
+                    or (s1.get("tactical_plan") or {}).get("integrated_multimodal_description")
+                    or ""
+                ).strip()
+                meta["audio_cue"] = str((s1.get("tactical_plan") or {}).get("overall_soundscape") or "").strip()
+                break
+            except Exception:
+                pass
+    for s2p in (clip_dir / f"{stem}_stage2.json", *sorted(clip_dir.glob("*_stage2.json"))):
+        if s2p.is_file():
+            try:
+                s2 = json.loads(s2p.read_text(encoding="utf-8"))
+                if s2.get("preset"):
+                    meta["preset"] = str(s2["preset"])
+                if s2.get("duration_s"):
+                    meta["duration_s"] = float(s2["duration_s"])
+                if s2.get("seed") is not None:
+                    meta["seed"] = int(s2["seed"])
+                break
+            except Exception:
+                pass
+    return meta
+
+
 def _list_history(limit: int = 24) -> List[Dict[str, Any]]:
     items: List[Dict[str, Any]] = []
     if not STUDIO_OUT_DIR.is_dir():
         return items
     mp4s = sorted(STUDIO_OUT_DIR.rglob("*.mp4"), key=lambda p: p.stat().st_mtime, reverse=True)
     for p in mp4s[:limit]:
+        m = _load_clip_metadata(p)
         items.append({
             "name": p.name,
             "path": str(p.resolve()),
             "size_mb": round(p.stat().st_size / (1024 ** 2), 2),
             "mtime": time.strftime("%Y-%m-%d %H:%M", time.localtime(p.stat().st_mtime)),
+            **m,
         })
     return items
 
@@ -405,7 +496,7 @@ class StudioH3Handler(BaseHTTPRequestHandler):
         if path == "/api/status":
             with _LOCK:
                 job_snap = dict(_JOB)
-                job_snap["logs"] = list(_JOB["logs"][-80:])
+                job_snap["logs"] = list(_JOB["logs"][-200:])
             self._send_json({
                 "ok": True,
                 "version": STUDIO_H3_VERSION,
