@@ -61,7 +61,7 @@ class ReusableThreadingHTTPServer(ThreadingHTTPServer):
     allow_reuse_address = True
 
 
-_LOCK = threading.Lock()
+_LOCK = threading.RLock()
 _CURRENT_PROC: Optional[subprocess.Popen] = None
 _SERVER_REF: Optional[ReusableThreadingHTTPServer] = None
 atexit.register(stop_director_h3)
@@ -378,6 +378,7 @@ def _run_render_worker(payload: Dict[str, Any]) -> None:
                 with _LOCK:
                     _JOB["stage"] = st
         rc = proc.wait()
+        done_msg = ""
         with _LOCK:
             _CURRENT_PROC = None
             if _JOB["status"] == "cancelled":
@@ -388,12 +389,14 @@ def _run_render_worker(payload: Dict[str, Any]) -> None:
                 _JOB["stage"] = "渲染完成"
                 _JOB["out_mp4"] = str(expected_mp4.resolve())
                 _JOB["finished_at"] = time.time()
-                _log(f"成片已输出: {expected_mp4}")
+                done_msg = f"成片已输出: {expected_mp4}"
             else:
                 _JOB["status"] = "error"
                 _JOB["stage"] = "渲染失败"
                 _JOB["error"] = f"Engine exited with code {rc}"
                 _JOB["finished_at"] = time.time()
+        if done_msg:
+            _log(done_msg)
     except Exception as exc:
         with _LOCK:
             _CURRENT_PROC = None
@@ -492,6 +495,7 @@ def _list_history(limit: int = 24) -> List[Dict[str, Any]]:
 
 class StudioH3Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    timeout = 20
 
     def log_message(self, format: str, *args: Any) -> None:
         return

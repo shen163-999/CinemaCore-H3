@@ -790,6 +790,7 @@ const state = {
   logPinned: true,
   lastLogSeq: -1,
   lastLogText: "",
+  polling: false,
 };
 
 let _toastTimer = null;
@@ -1137,8 +1138,10 @@ async function cancelRender() {
 }
 
 async function pollStatus() {
+  if (state.polling) return;
+  state.polling = true;
   try {
-    const r = await fetch("/api/status");
+    const r = await fetch("/api/status", { signal: AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined });
     const d = await r.json();
     if (!d.ok) return;
     const g = d.hw.gpu, m = d.hw.ram;
@@ -1201,7 +1204,10 @@ async function pollStatus() {
         }
       }
     }
-  } catch (e) {}
+  } catch (e) {
+  } finally {
+    state.polling = false;
+  }
 }
 
 refreshHistory();
